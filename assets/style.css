@@ -1,0 +1,94 @@
+:root {
+  --ss-primary: #6d5dfc;
+  --ss-primary-dark: #4c3bd9;
+  --ss-accent: #19c3b1;
+  --ss-ink: #172033;
+  --ss-muted: #68738a;
+  --ss-surface: #ffffff;
+  --ss-soft: #f4f6fb;
+  --ss-border: #e4e8f1;
+}
+
+.main .block-container {
+  max-width: 1240px;
+  padding: 2.2rem 2rem 3rem;
+}
+
+[data-testid="stAppViewContainer"] {
+  background: linear-gradient(135deg, #fbfcff 0%, #f4f6fb 100%);
+  color: var(--ss-ink);
+}
+
+/* Hide Streamlit's top-right Deploy control. */
+.stDeployButton,
+[data-testid="stAppDeployButton"],
+[data-testid="stToolbar"] button[aria-label*="Deploy"],
+[data-testid="stToolbar"] button[title*="Deploy"] {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, #171b35 0%, #24204a 100%);
+}
+
+[data-testid="stSidebar"] * { color: #f7f8ff !important; }
+[data-testid="stSidebar"] hr { border-color: rgba(255,255,255,.18); }
+[data-testid="stSidebar"] .stAlert { background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.16); }
+
+h1, h2, h3 { color: var(--ss-ink); letter-spacing: -0.02em; }
+
+.stButton > button {
+  border-radius: 10px;
+  border: 1px solid var(--ss-border);
+  font-weight: 650;
+  transition: all .18s ease;
+}
+.stButton > button:hover {
+  border-color: var(--ss-primary);
+  color: var(--ss-primary-dark);
+  transform: translateY(-1px);
+}
+.stButton > button[kind="primary"] {
+  background: linear-gradient(135deg, var(--ss-primary), var(--ss-primary-dark));
+  border: 0;
+  color: white;
+}
+
+[data-testid="stMetric"] {
+  background: var(--ss-surface);
+  border: 1px solid var(--ss-border);
+  border-radius: 14px;
+  padding: 1rem;
+  box-shadow: 0 8px 24px rgba(31, 42, 75, .06);
+}
+[data-testid="stMetricValue"] { color: var(--ss-primary-dark); }
+
+[data-testid="stExpander"], [data-testid="stVerticalBlockBorderWrapper"] {
+  border-color: var(--ss-border);
+  border-radius: 14px;
+  background: rgba(255,255,255,.75);
+}
+
+.stTextArea textarea, .stTextInput input {
+  border-radius: 10px;
+  border-color: var(--ss-border);
+}
+
+[data-testid="stChatMessage"] {
+  border-radius: 16px;
+  border: 1px solid var(--ss-border);
+  margin: .65rem 0;
+  padding: .35rem .75rem;
+  box-shadow: 0 5px 18px rgba(31, 42, 75, .04);
+}
+[data-testid="stChatMessage"] p { line-height: 1.65; }
+[data-testid="stChatInput"] {
+  border-color: var(--ss-primary);
+  box-shadow: 0 4px 18px rgba(109, 93, 252, .12);
+}
+
+@media (max-width: 768px) {
+  .main .block-container { padding: 1.2rem .8rem 2rem; }
+  h1 { font-size: 2rem; }
+}
