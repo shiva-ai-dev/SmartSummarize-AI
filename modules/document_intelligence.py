@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 import re
+from collections import OrderedDict
 from dataclasses import dataclass, asdict
 from typing import Iterable
 
 from modules.text_processor import clean_text, split_sentences
+
+_MAX_CACHED_INDEXES = 3
+_TFIDF_INDEX_CACHE: OrderedDict[str, tuple[object, object]] = OrderedDict()
+_QA_PIPELINE = None
+_QA_PIPELINE_FAILED = False
 
 
 @dataclass
@@ -53,18 +60,49 @@ def build_chunks(filename: str, page_texts: list[str], chunk_words: int = 180) -
     return chunks
 
 
+def _chunks_fingerprint(chunks: list[DocumentChunk]) -> str:
+    digest = hashlib.sha256()
+    for chunk in chunks:
+        digest.update(chunk.filename.encode("utf-8", "ignore"))
+        digest.update(b"\x00")
+        digest.update(str(chunk.page).encode())
+        digest.update(chunk.text.encode("utf-8", "ignore"))
+    return digest.hexdigest()
+
+
+def _get_tfidf_index(chunks: list[DocumentChunk]):
+    """Cache the TF-IDF matrix so repeat questions only vectorize the query.
+
+    Fitting the vectorizer over every chunk on each chat message is the main
+    latency source for large PDFs; the fingerprint keeps the cache correct when
+    the upload changes.
+    """
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    key = _chunks_fingerprint(chunks)
+    cached = _TFIDF_INDEX_CACHE.get(key)
+    if cached is not None:
+        _TFIDF_INDEX_CACHE.move_to_end(key)
+        return cached
+
+    vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=12000)
+    matrix = vectorizer.fit_transform([chunk.text for chunk in chunks])
+    _TFIDF_INDEX_CACHE[key] = (vectorizer, matrix)
+    while len(_TFIDF_INDEX_CACHE) > _MAX_CACHED_INDEXES:
+        _TFIDF_INDEX_CACHE.popitem(last=False)
+    return vectorizer, matrix
+
+
 def retrieve_chunks(chunks: list[DocumentChunk], query: str, top_k: int = 5) -> list[tuple[DocumentChunk, float]]:
     """Hybrid retrieval: TF-IDF similarity plus keyword overlap, with no external API."""
     if not chunks or not query.strip():
         return []
     try:
-        from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.metrics.pairwise import cosine_similarity
 
-        texts = [chunk.text for chunk in chunks]
-        vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=12000)
-        matrix = vectorizer.fit_transform(texts + [query])
-        scores = cosine_similarity(matrix[-1], matrix[:-1]).ravel()
+        vectorizer, matrix = _get_tfidf_index(chunks)
+        query_vector = vectorizer.transform([query])
+        scores = cosine_similarity(query_vector, matrix).ravel()
     except Exception:
         query_terms = set(re.findall(r"[a-zA-Z]{3,}", query.lower()))
         scores = [sum(term in chunk.text.lower() for term in query_terms) / max(len(query_terms), 1) for chunk in chunks]
@@ -166,6 +204,26 @@ def overview_answer(question: str, chunks: list[DocumentChunk]) -> dict:
     return {"answer": answer, "sources": sources, "passages": passages, "supported": True}
 
 
+def _get_qa_pipeline():
+    """Load the extractive QA model once per process and reuse it for all chats."""
+    global _QA_PIPELINE, _QA_PIPELINE_FAILED
+    if _QA_PIPELINE is not None or _QA_PIPELINE_FAILED:
+        return _QA_PIPELINE
+    try:
+        import streamlit as st
+        from transformers import pipeline
+
+        @st.cache_resource(show_spinner=False)
+        def _load():
+            return pipeline("question-answering", model="distilbert-base-cased-distilled-squad")
+
+        _QA_PIPELINE = _load()
+    except Exception:
+        _QA_PIPELINE_FAILED = True
+        _QA_PIPELINE = None
+    return _QA_PIPELINE
+
+
 def ai_grounded_answer(
     question: str,
     retrieved: list[tuple[DocumentChunk, float]],
@@ -182,7 +240,7 @@ def ai_grounded_answer(
         if answer_style == "Explain simply" and result["supported"]:
             result["answer"] = "In simple terms: " + result["answer"]
         elif answer_style == "Key points" and result["supported"]:
-            result["answer"] = "\\n".join(
+            result["answer"] = "\n".join(
                 f"• {passage['text']}" for passage in result["passages"]
             )
         return result
@@ -190,20 +248,23 @@ def ai_grounded_answer(
     fallback = grounded_answer(question, retrieved, answer_style=answer_style)
     if not fallback["supported"]:
         return fallback
+
+    qa = _get_qa_pipeline()
+    if qa is None:
+        return fallback
+
+    contexts = [(chunk, score) for chunk, score in retrieved[:5] if score > 0]
+    if not contexts:
+        return fallback
     try:
-        import streamlit as st
-        from transformers import pipeline
-
-        @st.cache_resource(show_spinner=False)
-        def load_qa_pipeline():
-            return pipeline("question-answering", model="distilbert-base-cased-distilled-squad")
-
-        qa = load_qa_pipeline()
+        # One batched QA call is faster than looping the model per chunk.
+        outputs = qa(
+            [{"question": question, "context": chunk.text} for chunk, _ in contexts],
+        )
+        if isinstance(outputs, dict):
+            outputs = [outputs]
         answers = []
-        for chunk, score in retrieved[:5]:
-            if score <= 0:
-                continue
-            output = qa(question=question, context=chunk.text)
+        for (chunk, _), output in zip(contexts, outputs):
             if output.get("score", 0) >= 0.08 and output.get("answer", "").strip():
                 answers.append((output["score"], output["answer"].strip(), chunk))
         if answers:

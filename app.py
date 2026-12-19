@@ -22,6 +22,7 @@ text_summary_page = st.Page("pages/text_summary.py", title="Text Summarizer", ic
 pdf_summary_page = st.Page("pages/pdf_summary.py", title="PDF Summarizer", icon="📄")
 url_summary_page = st.Page("pages/url_summary.py", title="URL Summarizer", icon="🌐")
 document_intelligence_page = st.Page("pages/document_intelligence.py", title="Document Intelligence", icon="🧠")
+pdf_ask_ai_page = st.Page("pages/pdf_ask_ai.py", title="Ask AI (PDF)", icon="💬")
 learning_assistant_page = st.Page("pages/learning_assistant.py", title="Learning Assistant", icon="🎓")
 advanced_analysis_page = st.Page("pages/advanced_analysis.py", title="Advanced Analysis", icon="🔬")
 library_page = st.Page("pages/library.py", title="Document Library", icon="🗂️")
@@ -31,7 +32,7 @@ about_page = st.Page("pages/about.py", title="About", icon="ℹ️")
 
 pg = st.navigation(
     {
-        "Workspace": [home_page, text_summary_page, pdf_summary_page, url_summary_page, document_intelligence_page, learning_assistant_page, advanced_analysis_page, library_page],
+        "Workspace": [home_page, text_summary_page, pdf_summary_page, url_summary_page, document_intelligence_page, pdf_ask_ai_page, learning_assistant_page, advanced_analysis_page, library_page],
         "Insights": [dashboard_page, history_page],
         "Help": [about_page],
     }

@@ -43,8 +43,11 @@ SmartSummarize-AI/
 │   ├── pdf_reader.py
 │   ├── url_reader.py
 │   ├── keyword_extractor.py
-│   ├── text_processor.py
-│   └── export_manager.py
+│   ├── text_processor.py  
+│   ├── export_manager.py
+│   ├── document_intelligence.py
+│   ├── learning_assistant.py
+│   └── advanced_document_analysis.py
 ├── database/
 │   └── db.py
 ├── models/
@@ -54,9 +57,16 @@ SmartSummarize-AI/
 │   ├── text_summary.py
 │   ├── pdf_summary.py
 │   ├── url_summary.py
+│   ├── document_intelligence.py
+│   ├── learning_assistant.py
+│   ├── advanced_analysis.py
+│   ├── library.py
 │   ├── history.py
 │   ├── dashboard.py
 │   └── about.py
+├── tests/
+│   ├── test_core.py
+│   └── test_document_intelligence.py
 └── assets/
     └── style.css
 ```

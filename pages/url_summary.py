@@ -1,6 +1,6 @@
 import streamlit as st
 
-from modules.url_reader import extract_article_from_url
+from modules.url_reader import extract_article
 from modules.summarizer import abstractive_summarize, extractive_summarize
 from modules.text_processor import get_text_stats, validate_text_input
 from modules.keyword_extractor import extract_keywords
@@ -9,6 +9,13 @@ from database.db import save_summary
 
 st.title("🌐 Website URL Summarizer")
 st.write("Paste any news article, blog post, or documentation URL to extract and summarize its content.")
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def _load_article(url: str) -> dict:
+    """Cache scraped articles for 15 minutes so reruns and repeats are instant."""
+    return extract_article(url).to_dict()
+
 
 url_input = st.text_input(
     "Article URL",
@@ -41,54 +48,69 @@ with col_btn:
         key="url_summarize_button",
     )
 
+force_refresh = st.checkbox(
+    "Re-fetch page content (ignore the 15-minute cache)",
+    key="url_force_refresh",
+)
+
 if summarize_url_clicked:
-    st.session_state.pop("url_summary_result", None)
     if not url_input.strip():
         st.error("Please enter a valid website URL.")
     else:
-        with st.spinner("Scraping and cleaning article content from URL..."):
-            try:
-                title, article_text, domain = extract_article_from_url(url_input)
-            except Exception as e:
-                st.error(str(e))
-                article_text = ""
-                title = ""
+        result_identity = f"{url_input.strip()}|{engine_choice}|{length_mode}"
+        existing = st.session_state.get("url_summary_result")
 
-        if article_text:
-            is_valid, error_msg = validate_text_input(article_text, min_words=20)
-            if not is_valid:
-                st.error(error_msg)
-            else:
-                with st.spinner("Generating article summary..."):
-                    if "AI" in engine_choice:
-                        result = abstractive_summarize(article_text, length_mode=length_mode)
-                    else:
-                        result = extractive_summarize(article_text, length_mode=length_mode)
+        if existing and existing.get("result_identity") == result_identity and not force_refresh:
+            st.info("Showing the earlier result for this URL and settings. Change the engine or length to regenerate.")
+        else:
+            article = None
+            with st.spinner("Fetching and cleaning article content from URL..."):
+                try:
+                    if force_refresh:
+                        _load_article.clear()
+                    article = _load_article(url_input)
+                except Exception as e:
+                    st.error(str(e))
 
-                    keywords = extract_keywords(article_text, top_n=6)
+            if article:
+                is_valid, error_msg = validate_text_input(article["text"], min_words=20)
+                if not is_valid:
+                    st.error(error_msg)
+                else:
+                    with st.spinner("Generating article summary..."):
+                        if "AI" in engine_choice:
+                            result = abstractive_summarize(article["text"], length_mode=length_mode)
+                        else:
+                            result = extractive_summarize(article["text"], length_mode=length_mode)
 
-                    save_summary(
-                        source_type="URL",
-                        title=title,
-                        original_text=article_text,
-                        summary_text=result["summary"],
-                        method=result["method"],
-                        length_mode=result["length_mode"],
-                        original_words=result["original_stats"]["word_count"],
-                        summary_words=result["summary_stats"]["word_count"],
-                        reduction_percent=result["compression"]["reduction_percent"],
-                    )
+                        keywords = extract_keywords(article["text"], top_n=6)
 
-                    st.session_state.url_summary_result = {
-                        "result_identity": f"{url_input.strip()}|{engine_choice}|{length_mode}",
-                        "original_text": article_text,
-                        "title": title,
-                        "domain": domain,
-                        "url": url_input,
-                        "keywords": keywords,
-                        **result,
-                    }
-                st.success("URL article summarized and saved to history!")
+                        save_summary(
+                            source_type="URL",
+                            title=article["title"],
+                            original_text=article["text"],
+                            summary_text=result["summary"],
+                            method=result["method"],
+                            length_mode=result["length_mode"],
+                            original_words=result["original_stats"]["word_count"],
+                            summary_words=result["summary_stats"]["word_count"],
+                            reduction_percent=result["compression"]["reduction_percent"],
+                        )
+
+                        st.session_state.url_summary_result = {
+                            "result_identity": result_identity,
+                            "original_text": article["text"],
+                            "title": article["title"],
+                            "domain": article["domain"],
+                            "url": article["url"],
+                            "description": article["description"],
+                            "site_name": article["site_name"],
+                            "author": article["author"],
+                            "published": article["published"],
+                            "keywords": keywords,
+                            **result,
+                        }
+                    st.success("URL article summarized and saved to history!")
 
 if "url_summary_result" in st.session_state:
     res = st.session_state.url_summary_result
@@ -99,6 +121,18 @@ if "url_summary_result" in st.session_state:
     st.divider()
     st.subheader(f"📊 Summary: {res['title']}")
     st.caption(f"Source Domain: **{res['domain']}** • URL: {res['url']}")
+
+    meta_bits = [
+        f"**Site:** {res.get('site_name')}" if res.get("site_name") else "",
+        f"**Author:** {res.get('author')}" if res.get("author") else "",
+        f"**Published:** {res.get('published')[:10]}" if res.get("published") else "",
+        f"**Article words:** {orig['word_count']:,}",
+    ]
+    meta_line = " • ".join(bit for bit in meta_bits if bit)
+    if meta_line:
+        st.markdown(meta_line)
+    if res.get("description"):
+        st.caption(res["description"])
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Original Words", f"{orig['word_count']:,}")

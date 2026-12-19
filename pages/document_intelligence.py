@@ -31,6 +31,7 @@ if not uploads:
     st.session_state.pdf_chat_files = []
     st.session_state.pdf_chat_messages = []
     st.session_state.pdf_chat_upload_signature = ""
+    st.session_state.pdf_chat_answer_cache = {}
 else:
     signature = hashlib.sha256(
         b"".join(uploaded.name.encode("utf-8") + str(uploaded.size).encode() + uploaded.getvalue() for uploaded in uploads)
@@ -63,6 +64,7 @@ else:
         st.session_state.pdf_chat_files = files
         st.session_state.pdf_chat_upload_signature = signature
         st.session_state.pdf_chat_messages = []
+        st.session_state.pdf_chat_answer_cache = {}
 
         for error in errors:
             st.error(error)
@@ -77,6 +79,12 @@ files = st.session_state.pdf_chat_files
 if not chunks:
     st.info("Upload one or more PDFs above to start chatting.")
     st.stop()
+
+# Build the retrieval index now (cached per upload) so the first question is fast.
+try:
+    retrieve_chunks(chunks, "document overview", top_k=1)
+except Exception:
+    pass
 
 st.success(f"Ready to answer questions from {len(files)} PDF(s).")
 
@@ -97,13 +105,45 @@ for message in st.session_state.pdf_chat_messages:
                     st.markdown(f"**{passage['filename']} · page {passage['page']}**")
                     st.write(passage["text"])
 
-question = st.chat_input("Ask anything about your PDFs...")
+if "pdf_chat_answer_cache" not in st.session_state:
+    st.session_state.pdf_chat_answer_cache = {}
+
+MAX_CACHED_ANSWERS = 40
+SUGGESTED_PROMPTS = (
+    "Summarize this document",
+    "What are the key points?",
+    "Explain the main conclusion",
+)
+
+
+def _answer_question(question: str) -> dict:
+    """Answer with a session cache so repeated questions are instant."""
+    cache_key = f"{st.session_state.pdf_chat_upload_signature}|{question.strip().lower()}"
+    cache = st.session_state.pdf_chat_answer_cache
+    if cache_key in cache:
+        return cache[cache_key]
+    retrieved = retrieve_chunks(chunks, question, top_k=5)
+    result = ai_grounded_answer(question, retrieved, chunks)
+    if len(cache) >= MAX_CACHED_ANSWERS:
+        cache.clear()
+    cache[cache_key] = result
+    return result
+
+
+st.caption("Quick questions:")
+suggestion_cols = st.columns(len(SUGGESTED_PROMPTS))
+suggested_question = None
+for suggestion_col, prompt in zip(suggestion_cols, SUGGESTED_PROMPTS):
+    with suggestion_col:
+        if st.button(prompt, use_container_width=True, key=f"pdf_suggest_{prompt}"):
+            suggested_question = prompt
+
+question = st.chat_input("Ask anything about your PDFs...") or suggested_question
 
 if question:
     try:
         with st.spinner("Thinking about your documents..."):
-            retrieved = retrieve_chunks(chunks, question, top_k=5)
-            result = ai_grounded_answer(question, retrieved, chunks)
+            result = _answer_question(question)
     except Exception as exc:
         st.error(f"Could not answer that question: {exc}")
         result = None
@@ -123,4 +163,5 @@ if question:
 if st.session_state.pdf_chat_messages:
     if st.button("Clear chat", key="pdf_chat_clear"):
         st.session_state.pdf_chat_messages = []
+        st.session_state.pdf_chat_answer_cache = {}
         st.rerun()

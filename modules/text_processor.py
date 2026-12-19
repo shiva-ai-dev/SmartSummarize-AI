@@ -10,8 +10,13 @@ FALLBACK_STOPWORDS = {
     "to", "was", "were", "will", "with", "this", "they", "but", "or",
 }
 
+_NLTK_READY = False
+
 
 def ensure_nltk_resources() -> None:
+    global _NLTK_READY
+    if _NLTK_READY:
+        return
     resources = [
         ("tokenizers/punkt", "punkt"),
         ("tokenizers/punkt_tab", "punkt_tab"),
@@ -25,6 +30,7 @@ def ensure_nltk_resources() -> None:
                 nltk.download(package_name, quiet=True)
             except Exception:
                 pass
+    _NLTK_READY = True
 
 
 def clean_text(text: str) -> str:

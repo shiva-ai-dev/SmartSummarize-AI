@@ -1,6 +1,6 @@
 import streamlit as st
 
-st.title("ℹ️ About SmartSummarize AI")
+st.title("ℹ About SmartSummarize AI")
 st.write(
     "SmartSummarize AI is a portfolio-ready, production-grade AI summarization platform "
     "built for B.Tech CSIT students, researchers, and professionals."

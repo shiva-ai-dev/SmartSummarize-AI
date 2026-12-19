@@ -15,3 +15,12 @@ python-docx==1.1.2
 # Optional AI engine (required for AI Transformer mode)
 transformers==4.46.3
 torch==2.5.1
+
+# PDF Upload and Ask AI (Groq + LangChain + FAISS)
+groq>=1.7.0
+langchain>=0.3.0
+langchain-community>=0.3.0
+langchain-huggingface>=0.1.0
+langchain-groq>=0.2.0
+faiss-cpu>=1.10.0
+sentence-transformers>=3.4.1
